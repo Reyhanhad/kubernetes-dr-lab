@@ -1,0 +1,15 @@
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: dr-lab-daily
+  namespace: velero
+spec:
+  paused: false
+  skipImmediately: true
+  schedule: CRON_TZ=Asia/Jakarta 0 2 * * *
+  useOwnerReferencesInBackup: false
+  template:
+    includedNamespaces:
+      - dr-lab
+    storageLocation: default
+    ttl: 168h
