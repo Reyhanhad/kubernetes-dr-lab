@@ -68,6 +68,8 @@ Velero reported one namespace warning because Kubernetes recreated `kube-root-ca
 
 GitHub Actions runs on pushes and pull requests targeting `main`. It lints YAML and checks the manifest contract: local PV/PVC wiring, pod volume-backup annotation, backup namespace scope, schedule time, and seven-day retention. The workflow needs no cluster credentials or repository secrets.
 
+Changes to `main` must go through a pull request. The `Lint and validate manifests` check must pass and the branch must be up to date before merging.
+
 ## Sample workload
 
 `manifests/lab.yaml` creates an isolated namespace, a static local PV/PVC, and a non-root pod that keeps the volume mounted. Before applying it, create `/var/local/kubernetes-dr-lab-data` on the MicroK8s node and set it writable by UID/GID `10001` (the pod's `fsGroup`). The data itself is created during the exercise so we can prove it survived restore.
