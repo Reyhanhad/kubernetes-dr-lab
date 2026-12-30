@@ -60,6 +60,10 @@ Backup `dr-lab-local-pv` completed with 0 errors and 0 warnings. Its Kopia Pod V
 
 Velero reported one namespace warning because Kubernetes recreated `kube-root-ca.crt` automatically before Velero could restore the backed-up ConfigMap. The restored workload, PVC, and file data succeeded. This drill proves namespace recovery on the same node. It does not prove recovery after losing `kirkarch` or its local disk; the local S3Mock is also on the same computer.
 
+## Failure drills
+
+The manual [backup failure drills](docs/failure-drills.md) guide exercises an unavailable S3Mock endpoint, checks the resulting Velero failure, and verifies a fresh backup after storage recovers. It does not delete the lab namespace or persistent volume.
+
 ## Scheduled backups
 
 `manifests/schedule.yaml` defines a daily 02:00 Asia/Jakarta backup of only `dr-lab`, with a seven-day TTL. `skipImmediately: true` prevents a backup from firing just because the schedule is first applied. The cluster and S3Mock must be running at schedule time; this local setup does not back up while the laptop is off.
