@@ -62,7 +62,7 @@ Velero reported one namespace warning because Kubernetes recreated `kube-root-ca
 
 ## Failure drills
 
-The manual [backup failure drills](docs/failure-drills.md) guide exercises an unavailable S3Mock endpoint, checks the resulting Velero failure, and verifies a fresh backup after storage recovers. It does not delete the lab namespace or persistent volume.
+The manual [backup failure drills](docs/failure-drills.md) guide tests an isolated unavailable Velero storage location, then verifies a fresh backup through the default location. It does not stop S3Mock or delete the lab namespace or persistent volume.
 
 ## Scheduled backups
 
@@ -70,7 +70,7 @@ The manual [backup failure drills](docs/failure-drills.md) guide exercises an un
 
 ## CI validation
 
-GitHub Actions runs on pushes and pull requests targeting `main`. It lints YAML and checks the manifest contract: local PV/PVC wiring, pod volume-backup annotation, backup namespace scope, schedule time, and seven-day retention. The workflow needs no cluster credentials or repository secrets.
+GitHub Actions runs on pushes and pull requests targeting `main`. It lints YAML and checks the manifest contract: local PV/PVC wiring, pod volume-backup annotation, backup namespace scope, schedule time, seven-day retention, and an isolated non-default failure target. The workflow needs no cluster credentials or repository secrets.
 
 Changes to `main` must go through a pull request. The `Lint and validate manifests` check must pass and the branch must be up to date before merging.
 

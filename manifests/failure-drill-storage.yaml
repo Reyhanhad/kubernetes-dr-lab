@@ -1,0 +1,16 @@
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata:
+  name: dr-lab-failure-drill
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: kubernetes-dr-lab
+spec:
+  provider: aws
+  default: false
+  objectStorage:
+    bucket: kubernetes-dr-lab
+  config:
+    region: us-east-1
+    s3ForcePathStyle: "true"
+    s3Url: http://127.0.0.1:1
