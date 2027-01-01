@@ -70,14 +70,31 @@ def validate_schedule() -> None:
     require(spec.get("useOwnerReferencesInBackup") is False, "deleting the Schedule must not garbage-collect its backups")
 
 
+def validate_failure_drill_storage() -> None:
+    docs = load_documents("manifests/failure-drill-storage.yaml")
+    require(len(docs) == 1, "failure drill manifest must contain one BackupStorageLocation")
+    location = docs[0]
+    require(location.get("apiVersion") == "velero.io/v1" and location.get("kind") == "BackupStorageLocation", "failure drill must define a Velero v1 BackupStorageLocation")
+    require(location.get("metadata", {}).get("name") == "dr-lab-failure-drill", "failure drill location must have its dedicated name")
+    require(location.get("metadata", {}).get("namespace") == "velero", "failure drill location must stay in the velero namespace")
+    spec = location.get("spec", {})
+    require(spec.get("default") is False, "failure drill location must never be the default")
+    require(spec.get("objectStorage", {}).get("bucket") == "kubernetes-dr-lab", "failure drill must use the lab bucket name")
+    config = spec.get("config", {})
+    require(config.get("region") == "us-east-1", "failure drill region must match the lab location")
+    require(config.get("s3ForcePathStyle") == "true", "failure drill must preserve path-style access")
+    require(config.get("s3Url") == "http://127.0.0.1:1", "failure drill endpoint must be an isolated closed local port")
+
+
 def main() -> int:
     try:
         validate_lab()
         validate_schedule()
+        validate_failure_drill_storage()
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"Manifest validation failed: {error}", file=sys.stderr)
         return 1
-    print("Manifest validation passed: local PV/PVC, workload, backup scope, schedule, and retention are consistent.")
+    print("Manifest validation passed: local PV/PVC, workload, backup scope, schedule, retention, and isolated failure target are consistent.")
     return 0
 
 

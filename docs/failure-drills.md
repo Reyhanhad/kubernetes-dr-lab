@@ -1,96 +1,82 @@
 # Backup failure drills
 
-These drills exercise the Velero backup path while keeping the workload and its persistent data intact. They are intentionally manual because stopping S3Mock interrupts every client using that endpoint.
+This drill proves that Velero reports an unavailable backup destination, then verifies that normal backups still work. It uses a dedicated test `BackupStorageLocation` pointed at a closed local port. It never stops or edits the default S3Mock endpoint.
 
 ## Before starting
 
-- Run this only when the S3Mock endpoint on port `9090` belongs to this lab and no other project is using it.
-- Confirm the `dr-lab` pod is Ready and its proof file is present:
-
-  ```bash
-  kubectl -n dr-lab get pod data-holder-local
-  kubectl -n dr-lab exec data-holder-local -- cat /data/proof.txt
-  ```
-
-- Confirm the backup location is healthy and note the current backup list:
-
-  ```bash
-  velero backup-location get
-  velero backup get
-  ```
-
-Do not delete the namespace or the persistent volume during these drills.
-
-## Drill: object storage unavailable
-
-Set the endpoint to the current address of this lab's S3Mock. Keep the variables in the same terminal session for the whole drill:
+Run from the repository root. The MicroK8s wrapper and Velero CLI are not assumed to be on `PATH`:
 
 ```bash
-S3MOCK_URL="http://192.168.1.48:9090"
+MICROK8S=/var/lib/snapd/snap/bin/microk8s
+VELERO="$PWD/bin/velero"
+export KUBECONFIG="$PWD/.secrets/kubeconfig"
 ```
 
-1. Find the S3Mock container that publishes port `9090` and set its exact name:
+Confirm the workload and its existing proof file are healthy, and that the default backup location is available:
+
+```bash
+"$MICROK8S" kubectl -n dr-lab get pod data-holder-local
+"$MICROK8S" kubectl -n dr-lab exec data-holder-local -- cat /data/proof.txt
+"$VELERO" backup-location get
+```
+
+Do not continue if the pod is not `1/1 Running`, the proof file cannot be read, or `default` is not `Available`. Do not delete the namespace, PVC, or PV.
+
+## Drill: an unavailable backup destination
+
+1. Apply the isolated test location:
 
    ```bash
-   docker ps --filter publish=9090 --format 'table {{.Names}}\t{{.Ports}}'
-   S3MOCK_CONTAINER="replace-with-the-container-name"
+   "$MICROK8S" kubectl apply -f manifests/failure-drill-storage.yaml
+   "$VELERO" backup-location get
    ```
 
-2. Stop only that container:
+   The `dr-lab-failure-drill` location should become `Unavailable`. Its endpoint is `127.0.0.1:1` from inside the Velero pod, so it cannot reach S3Mock or another project.
+
+2. Try a uniquely named backup using only that test location:
 
    ```bash
-   docker stop "$S3MOCK_CONTAINER"
+   DRILL_BACKUP="dr-lab-unavailable-store-$(date +%Y%m%d%H%M%S)"
+   "$VELERO" backup create "$DRILL_BACKUP" \
+     --include-namespaces dr-lab \
+     --storage-location dr-lab-failure-drill \
+     --wait
    ```
 
-3. Start a uniquely named backup scoped to the lab namespace. Keep the name in `DRILL_BACKUP` for the checks below:
+   Expected result: Velero rejects the request or the backup fails. Inspect what was recorded:
 
    ```bash
-   DRILL_BACKUP="dr-lab-storage-outage-$(date +%Y%m%d%H%M%S)"
-   velero backup create "$DRILL_BACKUP" --include-namespaces dr-lab --wait
+   "$VELERO" backup get
+   "$MICROK8S" kubectl -n velero logs deploy/velero --since=10m
    ```
 
-4. Inspect the result and the Velero server logs:
+   The exact CLI error and backup phase may vary. A backup using this test location is not a recovery point.
+
+3. Keep any failed test backup as evidence, remove the isolated test location, and confirm the default location is still healthy:
 
    ```bash
-   velero backup describe "$DRILL_BACKUP" --details
-   kubectl -n velero logs deploy/velero --since=10m
+   "$MICROK8S" kubectl delete -f manifests/failure-drill-storage.yaml
+   "$VELERO" backup-location get
    ```
 
-   Expected result: the backup does not reach `Completed`; its details or Velero logs show a connection or upload error. The exact phase and error text can vary by Velero version.
+   The default location should remain `Available` throughout. Do not delete a scheduled or successful backup during cleanup.
 
-5. Restart S3Mock and wait for its endpoint to respond:
+4. Prove the normal path still works with a fresh backup to `default`:
 
    ```bash
-   docker start "$S3MOCK_CONTAINER"
-   curl -fsS "$S3MOCK_URL/" >/dev/null
-   velero backup-location get
+   RECOVERY_BACKUP="dr-lab-store-recovered-$(date +%Y%m%d%H%M%S)"
+   "$VELERO" backup create "$RECOVERY_BACKUP" \
+     --include-namespaces dr-lab \
+     --storage-location default \
+     --wait
+   "$VELERO" backup describe "$RECOVERY_BACKUP" --details
    ```
 
-   The `default` backup location should return to `Available`. If it remains unavailable, inspect the Velero logs before retrying.
-
-6. Create a fresh backup after storage is healthy:
-
-   ```bash
-   RECOVERY_BACKUP="dr-lab-storage-recovered-$(date +%Y%m%d%H%M%S)"
-   velero backup create "$RECOVERY_BACKUP" --include-namespaces dr-lab --wait
-   velero backup describe "$RECOVERY_BACKUP" --details
-   ```
-
-   Expected result: the new backup reaches `Completed`, and the `dr-lab` pod volume backup is completed. The failed backup is not considered a recovery point.
+   Expected result: the backup reaches `Completed`, and its pod-volume backup for `data-holder-local` also completes.
 
 ## What this drill demonstrates
 
-- A failed upload should be visible in the named Velero backup and its logs.
-- Restoring object storage availability does not turn a failed backup into a valid recovery point; make a new backup and verify it.
-- The workload and local PV remain available during this particular failure. This does not simulate node loss or prove that the local S3Mock survives loss of the host.
-
-## Cleanup
-
-Keep the failed backup object as evidence until its output has been recorded. If you later remove it, delete only the exact drill backup after confirming its name:
-
-```bash
-velero backup get
-velero backup delete "$DRILL_BACKUP" --confirm
-```
-
-Do not use a wildcard or delete a scheduled backup as part of cleanup.
+- A deliberately unavailable destination is isolated from the default S3Mock endpoint.
+- Velero reports or rejects a backup when its selected destination cannot be reached.
+- A later backup to the healthy default location succeeds.
+- This tests storage-destination failure handling. It does not simulate node loss or prove the local S3Mock survives loss of its host.
