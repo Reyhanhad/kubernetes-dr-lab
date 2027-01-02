@@ -64,6 +64,8 @@ Velero reported one namespace warning because Kubernetes recreated `kube-root-ca
 
 The manual [backup failure drills](docs/failure-drills.md) guide tests an isolated unavailable Velero storage location, then verifies a fresh backup through the default location. It does not stop S3Mock or delete the lab namespace or persistent volume.
 
+The latest failure drill used backup `dr-lab-store-recovered-20270101221246`: the unavailable test location was rejected as `FailedValidation`, the default location remained `Available`, and the fresh backup completed with all six resources and a 26-byte Kopia Pod Volume Backup. Restoring that backup completed with 0 errors; the pod became Ready and `/data/proof.txt` contained `recovery-proof-2026-12-28`. Kubernetes had already recreated `kube-root-ca.crt`, so Velero reported one expected namespace warning and skipped the backed-up ConfigMap. The retained local PV needed its stale claim reference cleared before the restored PVC could bind; the runbook documents that conditional repair.
+
 ## Scheduled backups
 
 `manifests/schedule.yaml` defines a daily 02:00 Asia/Jakarta backup of only `dr-lab`, with a seven-day TTL. `skipImmediately: true` prevents a backup from firing just because the schedule is first applied. The cluster and S3Mock must be running at schedule time; this local setup does not back up while the laptop is off.

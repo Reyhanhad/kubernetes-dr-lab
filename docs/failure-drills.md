@@ -74,9 +74,51 @@ Do not continue if the pod is not `1/1 Running`, the proof file cannot be read, 
 
    Expected result: the backup reaches `Completed`, and its pod-volume backup for `data-holder-local` also completes.
 
+## Restore from the successful backup
+
+This is a separate recovery exercise. It deletes only the `dr-lab` namespace, then restores it from the successful backup created above. The PV has a `Retain` reclaim policy, so its host data remains on the node.
+
+1. Delete the lab namespace and start a restore with the exact successful backup name:
+
+   ```bash
+   RESTORE_NAME="dr-lab-restore-$(date +%Y%m%d%H%M%S)"
+   "$MICROK8S" kubectl delete namespace dr-lab --wait=true
+   "$VELERO" restore create "$RESTORE_NAME" \
+     --from-backup "$RECOVERY_BACKUP" \
+     --wait
+   ```
+
+   If the CLI wait takes a long time, `Ctrl+C` only stops waiting in the terminal; it does not cancel the restore. Check progress with `"$VELERO" restore get`.
+
+2. Check the PVC and PV. If the PVC is `Pending` and the retained PV is `Released` with a stale `claimRef` to `dr-lab/recovery-data-local`, remove only that old claim reference so Kubernetes can bind the restored PVC:
+
+   ```bash
+   "$MICROK8S" kubectl patch pv recovery-data-local \
+     --type=json \
+     -p='[{"op":"remove","path":"/spec/claimRef"}]'
+   "$MICROK8S" kubectl -n dr-lab wait \
+     --for=jsonpath='{.status.phase}'=Bound pvc/recovery-data-local \
+     --timeout=60s
+   ```
+
+   Do not run the patch if the PV is already `Bound` or does not have the stale claim reference. This does not delete the PV or the local files.
+
+3. Verify the restore, pod readiness, and file contents:
+
+   ```bash
+   "$VELERO" restore get
+   "$MICROK8S" kubectl -n dr-lab wait \
+     --for=condition=Ready pod/data-holder-local \
+     --timeout=60s
+   "$MICROK8S" kubectl -n dr-lab exec data-holder-local -- cat /data/proof.txt
+   ```
+
+   Expected result: the restore is `Completed`, the pod is Ready, and the file contains `recovery-proof-2026-12-28`. Kubernetes may recreate `kube-root-ca.crt` when the namespace is created; Velero can report one warning and skip the older backed-up ConfigMap while restoring all lab resources and data.
+
 ## What this drill demonstrates
 
 - A deliberately unavailable destination is isolated from the default S3Mock endpoint.
 - Velero reports or rejects a backup when its selected destination cannot be reached.
 - A later backup to the healthy default location succeeds.
+- A successful backup restores the lab pod and its PVC data.
 - This tests storage-destination failure handling. It does not simulate node loss or prove the local S3Mock survives loss of its host.
