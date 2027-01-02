@@ -122,3 +122,10 @@ This is a separate recovery exercise. It deletes only the `dr-lab` namespace, th
 - A later backup to the healthy default location succeeds.
 - A successful backup restores the lab pod and its PVC data.
 - This tests storage-destination failure handling. It does not simulate node loss or prove the local S3Mock survives loss of its host.
+
+## Local startup and backup readiness
+
+- Start the local `stock-api-s3mock` Docker container before MicroK8s/Velero after a laptop boot. Confirm `default` is `Available` with `"$VELERO" backup-location get` before relying on the schedule. A scheduled backup attempted while the endpoint is stopped can fail with `connect: connection refused` and leave no backup contents in object storage.
+- The schedule is daily at 02:00 WIB, but it cannot run while the laptop is off. After bringing services up, a manual backup from the schedule template can verify the current configuration: `"$VELERO" backup create --from-schedule dr-lab-daily --wait`.
+- A backup can be `Completed` while still omitting a pod volume if the pod was `Pending`. Inspect `"$VELERO" backup describe BACKUP_NAME --details`; the Pod Volume Backups section must show `Completed` for `dr-lab/data-holder-local` before treating it as a full data recovery point.
+- After restoring and later restarting the node, the restored pod can remain in `Init:0/1` because its Velero `restore-wait` init container is still looking for a temporary completion marker. If the matching PodVolumeRestore is already `Completed`, delete only `data-holder-local` and reapply `manifests/lab.yaml`; do not delete the PVC or PV. Then confirm the pod is Ready and `/data/proof.txt` is readable.

@@ -68,7 +68,7 @@ The latest failure drill used backup `dr-lab-store-recovered-20270101221246`: th
 
 ## Scheduled backups
 
-`manifests/schedule.yaml` defines a daily 02:00 Asia/Jakarta backup of only `dr-lab`, with a seven-day TTL. `skipImmediately: true` prevents a backup from firing just because the schedule is first applied. The cluster and S3Mock must be running at schedule time; this local setup does not back up while the laptop is off.
+`manifests/schedule.yaml` defines a daily 02:00 Asia/Jakarta backup of only `dr-lab`, with a seven-day TTL. `skipImmediately: true` prevents a backup from firing just because the schedule is first applied. The cluster and S3Mock must be running at schedule time; this local setup does not back up while the laptop is off. A schedule-derived backup completed after S3Mock was started, with its 26-byte Kopia volume backup. An earlier attempt failed because S3Mock was stopped during laptop startup; another completed while the restored pod was `Pending` and therefore omitted its volume. Always inspect scheduled backup details, including Pod Volume Backups, before treating one as a recovery point.
 
 ## CI validation
 
